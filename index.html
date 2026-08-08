@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Quran App — Read, listen, search, and bookmark the Holy Quran. Works offline.">
+  <meta name="theme-color" content="#1a7a4c">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.svg" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/icon-512.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Scheherazade+New:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <title>Quran App</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Offline banner -->
+  <div id="offline-banner" class="offline-banner hidden" role="alert">
+    <span class="offline-icon">&#9888;</span>
+    You are offline. Showing cached content.
+  </div>
+
+  <!-- Install prompt -->
+  <div id="install-banner" class="install-banner hidden" role="dialog" aria-label="Install app prompt">
+    <span>Install this app for offline use</span>
+    <button id="install-btn" class="btn btn--small btn--primary">Install</button>
+    <button id="install-dismiss" class="btn btn--small btn--ghost" aria-label="Dismiss">&#10005;</button>
+  </div>
+
+  <!-- App header -->
+  <header class="app-header">
+    <h1 class="app-title">Quran</h1>
+    <nav class="desktop-nav" aria-label="Main navigation">
+      <a href="#/surahs" class="nav-link">Surahs</a>
+      <a href="#/search" class="nav-link">Search</a>
+      <a href="#/bookmarks" class="nav-link">Bookmarks</a>
+      <a href="#/settings" class="nav-link">Settings</a>
+    </nav>
+  </header>
+
+  <!-- Main content — sections swapped by router -->
+  <main id="main-content" class="main-content" aria-live="polite">
+    <!-- Populated by router -->
+  </main>
+
+  <!-- Audio player bar (fixed bottom, hidden until playing) -->
+  <div id="audio-player-bar" class="audio-player-bar hidden" role="region" aria-label="Audio player">
+    <div class="audio-info">
+      <span id="audio-surah-name" class="audio-surah-name"></span>
+      <span id="audio-ayah-num" class="audio-ayah-num"></span>
+    </div>
+    <div class="audio-controls">
+      <button id="audio-prev" class="audio-btn" aria-label="Previous ayah" title="Previous">&#9198;</button>
+      <button id="audio-play" class="audio-btn audio-btn--play" aria-label="Play" title="Play">&#9654;</button>
+      <button id="audio-next" class="audio-btn" aria-label="Next ayah" title="Next">&#9197;</button>
+    </div>
+    <div class="audio-progress-container">
+      <input type="range" id="audio-progress" class="audio-progress" min="0" max="100" value="0" aria-label="Audio progress">
+      <span id="audio-time" class="audio-time">0:00</span>
+    </div>
+    <button id="audio-close" class="audio-btn audio-btn--close" aria-label="Close player">&#10005;</button>
+  </div>
+
+  <!-- Bottom tab bar (mobile) -->
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <a href="#/surahs" class="bottom-nav-link" data-route="surahs">
+      <span class="bottom-nav-icon">&#9776;</span>
+      <span class="bottom-nav-label">Surahs</span>
+    </a>
+    <a href="#/search" class="bottom-nav-link" data-route="search">
+      <span class="bottom-nav-icon">&#128269;</span>
+      <span class="bottom-nav-label">Search</span>
+    </a>
+    <a href="#/bookmarks" class="bottom-nav-link" data-route="bookmarks">
+      <span class="bottom-nav-icon">&#9733;</span>
+      <span class="bottom-nav-label">Bookmarks</span>
+    </a>
+    <a href="#/settings" class="bottom-nav-link" data-route="settings">
+      <span class="bottom-nav-icon">&#9881;</span>
+      <span class="bottom-nav-label">Settings</span>
+    </a>
+  </nav>
+
+  <!-- Loading spinner (global) -->
+  <div id="loading-overlay" class="loading-overlay hidden">
+    <div class="spinner" aria-label="Loading"></div>
+  </div>
+
+  <!-- Toast container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="js/i18n.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/bookmarks.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/search.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

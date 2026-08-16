@@ -11,6 +11,15 @@ const AppState = (() => {
     reciter: 'ar.abdurrahmaansudais',
     currentSurah: null,
     currentRoute: '/surahs',
+    // New appearance settings
+    arabicFontSize: 'medium',
+    arabicFontColor: '#1a1a1a',
+    translationFontColor: '#5a5a5a',
+    translationOn: true,
+    translationAudioOn: false,
+    transliterationOn: false,
+    transliterationFontSize: 'medium',
+    transliterationFontColor: '#8a8a8a',
   };
 
   let state = { ...defaults };
@@ -36,6 +45,14 @@ const AppState = (() => {
         fontSize: state.fontSize,
         translationEdition: state.translationEdition,
         reciter: state.reciter,
+        arabicFontSize: state.arabicFontSize,
+        arabicFontColor: state.arabicFontColor,
+        translationFontColor: state.translationFontColor,
+        translationOn: state.translationOn,
+        translationAudioOn: state.translationAudioOn,
+        transliterationOn: state.transliterationOn,
+        transliterationFontSize: state.transliterationFontSize,
+        transliterationFontColor: state.transliterationFontColor,
       };
       localStorage.setItem(STATE_KEY, JSON.stringify(toSave));
     } catch (e) {
@@ -212,10 +229,25 @@ async function initApp() {
   // Apply saved preferences
   UI.applyTheme(AppState.get('theme'));
   UI.applyFontSize(AppState.get('fontSize'));
+  UI.applyAppearanceSettings();
 
   // Init audio player
   AudioPlayer.init();
   AudioPlayer.setReciter(AppState.get('reciter'));
+
+  // Highlight currently reciting ayah when track changes
+  AudioPlayer.onTrackChange((info) => {
+    if (info && info.ayahNumber) {
+      UI.highlightRecitingAyah(info.ayahNumber);
+    }
+  });
+
+  // Clear highlight when audio stops
+  AudioPlayer.onStateChange((info) => {
+    if (info && info.state === 'ended') {
+      UI.clearRecitingHighlight();
+    }
+  });
 
   // Setup scroll-to-top button
   UI.initScrollTopButton();

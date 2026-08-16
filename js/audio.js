@@ -136,6 +136,11 @@ const AudioPlayer = (() => {
     surahNameEl.textContent = surahName;
     ayahNumEl.textContent = `Verse ${ayahNumber}`;
 
+    // Fire track change so UI can highlight current ayah
+    if (onTrackChange) {
+      onTrackChange({ surahId, ayahNumber, surahName });
+    }
+
     // If URL provided directly, play it
     if (url) {
       audio.src = url;

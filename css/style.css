@@ -42,6 +42,13 @@
   --fs-arabic: 1.75rem; /* 28px — base Arabic */
   --fs-arabic-lg: 2.25rem;
 
+  /* Customizable appearance — set by JS from settings */
+  --color-arabic: #1a1a1a;
+  --color-translation: #5a5a5a;
+  --color-transliteration: #8a8a8a;
+  --fs-transliteration: 0.938rem; /* 15px */
+  --fs-arabic-custom: 1.75rem;
+
   /* Spacing */
   --space-xs: 0.25rem;
   --space-sm: 0.5rem;
@@ -443,6 +450,16 @@ a:hover {
   text-overflow: ellipsis;
 }
 
+.surah-meaning {
+  font-size: var(--fs-xs);
+  color: var(--color-text-secondary);
+  font-style: italic;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .surah-details {
   font-size: var(--fs-xs);
   color: var(--color-text-muted);
@@ -485,6 +502,13 @@ a:hover {
   margin-bottom: var(--space-xs);
 }
 
+.surah-header-meaning {
+  font-size: var(--fs-sm);
+  color: var(--color-text-secondary);
+  font-style: italic;
+  margin-bottom: var(--space-xs);
+}
+
 .surah-header-meta {
   font-size: var(--fs-sm);
   color: var(--color-text-muted);
@@ -520,13 +544,32 @@ a:hover {
   background: var(--color-surface-hover);
 }
 
+/* Reciting highlight — animated border pulse */
+.ayah-card.reciting {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+  box-shadow: 0 0 0 3px var(--color-primary-light), var(--shadow-md);
+  transition: all 0.3s ease;
+}
+
+.ayah-card.reciting .ayah-number {
+  background: var(--color-primary);
+  color: #fff;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.15); }
+}
+
 .ayah-arabic {
   font-family: var(--font-arabic);
-  font-size: var(--fs-arabic);
+  font-size: var(--fs-arabic-custom, var(--fs-arabic));
   line-height: 2.2;
   text-align: right;
   direction: rtl;
-  color: var(--color-text);
+  color: var(--color-arabic, var(--color-text));
   margin-bottom: var(--space-md);
   padding-bottom: var(--space-md);
   border-bottom: 1px solid var(--color-divider);
@@ -534,9 +577,61 @@ a:hover {
 
 .ayah-translation {
   font-size: var(--fs-base);
-  color: var(--color-text-secondary);
+  color: var(--color-translation, var(--color-text-secondary));
   line-height: 1.7;
   padding-right: var(--space-xl);
+}
+
+/* Transliteration */
+.ayah-transliteration {
+  font-size: var(--fs-transliteration);
+  color: var(--color-transliteration, var(--color-text-muted));
+  line-height: 1.6;
+  font-style: italic;
+  margin-bottom: var(--space-sm);
+  padding-right: var(--space-lg);
+}
+
+/* Go-to-ayah widget */
+.goto-ayah {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
+}
+
+.goto-ayah input {
+  width: 70px;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  text-align: center;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.goto-ayah input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+}
+
+.goto-ayah-label {
+  font-size: var(--fs-sm);
+  color: var(--color-text-muted);
+}
+
+/* Color input for settings */
+.settings-color-input {
+  width: 40px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  background: var(--color-surface);
 }
 
 .ayah-number {

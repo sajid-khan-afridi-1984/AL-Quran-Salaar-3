@@ -12,6 +12,7 @@ const UI = (() => {
 
   // Scroll position memory for surah view
   let scrollPositions = {};
+  let currentHighlightedAyah = null;
 
   // --- Loading ---
 
@@ -117,6 +118,7 @@ const UI = (() => {
             <div class="surah-number">${surah.number}</div>
             <div class="surah-info">
               <div class="surah-english-name">${escapeHTML(surah.englishName)}</div>
+              ${surah.englishNameTranslation ? `<div class="surah-meaning">${escapeHTML(surah.englishNameTranslation)}</div>` : ''}
               <div class="surah-details">${revelationLabel} &middot; ${surah.numberOfAyahs} ${t('ayahs', { count: surah.numberOfAyahs })}</div>
             </div>
             <div class="surah-arabic-name">${escapeHTML(surah.name)}</div>
@@ -142,18 +144,24 @@ const UI = (() => {
     setActiveNav('/surahs');
 
     try {
+      const showTranslation = AppState.get('translationOn') !== false;
+      const showTransliteration = AppState.get('transliterationOn') === true;
+
       const data = await QuranAPI.getSurahWithTranslation(surahId);
       const arabic = data.arabic;
       const translation = data.translation;
+      const transliteration = data.transliteration;
 
       const surahName = (arabic && arabic.data) ? arabic.data.name : '';
       const englishName = (arabic && arabic.data) ? arabic.data.englishName : '';
+      const englishNameTranslation = (arabic && arabic.data) ? arabic.data.englishNameTranslation : '';
       const revelationType = (arabic && arabic.data) ? arabic.data.revelationType : '';
       const ayahCount = (arabic && arabic.data) ? arabic.data.numberOfAyahs : 0;
       const revelationLabel = revelationType === 'Meccan' ? t('meccan') : t('medinan');
 
       const arabicAyahs = (arabic && arabic.data && arabic.data.ayahs) ? arabic.data.ayahs : [];
       const transAyahs = (translation && translation.data && translation.data.ayahs) ? translation.data.ayahs : [];
+      const translitAyahs = (transliteration && transliteration.data && transliteration.data.ayahs) ? transliteration.data.ayahs : [];
 
       let html = '';
 
@@ -168,9 +176,20 @@ const UI = (() => {
       html += '<div class="surah-header">';
       html += `<div class="surah-header-arabic">${escapeHTML(surahName)}</div>`;
       html += `<div class="surah-header-english">${surahId}. ${escapeHTML(englishName)}</div>`;
+      if (englishNameTranslation) {
+        html += `<div class="surah-header-meaning">"${escapeHTML(englishNameTranslation)}"</div>`;
+      }
       html += `<div class="surah-header-meta">${revelationLabel} &middot; ${ayahCount} ${t('ayahs', { count: ayahCount })}</div>`;
       // Play entire surah button
       html += `<button class="btn btn--primary mt-md" onclick="AudioPlayer.playSurah(${surahId}, '${escapeHTML(englishName).replace(/'/g, "\\'")}')">&#9654; ${t('playSurah')}</button>`;
+      html += '</div>';
+
+      // Go-to-ayah widget
+      html += '<div class="goto-ayah">';
+      html += `<span class="goto-ayah-label">Go to verse:</span>`;
+      html += `<input type="number" id="goto-ayah-input" min="1" max="${ayahCount}" value="1" aria-label="Go to verse number">`;
+      html += `<span class="goto-ayah-label">/ ${ayahCount}</span>`;
+      html += `<button class="btn btn--small btn--primary" onclick="UI.scrollToAyah()">Go</button>`;
       html += '</div>';
 
       // Bismillah (skip for surah 1 and 9 per convention)
@@ -180,18 +199,24 @@ const UI = (() => {
 
       // Ayah list
       html += '<div class="ayah-list">';
-      const maxCount = Math.max(arabicAyahs.length, transAyahs.length);
+      const maxCount = Math.max(arabicAyahs.length, transAyahs.length, translitAyahs.length);
 
       for (let i = 0; i < maxCount; i++) {
         const ayahNum = i + 1;
         const arabicText = arabicAyahs[i] ? arabicAyahs[i].text : '';
         const transText = transAyahs[i] ? transAyahs[i].text : '';
+        const translitText = translitAyahs[i] ? translitAyahs[i].text : '';
         const isBookmarked = BookmarksManager.isBookmarked(surahId, ayahNum);
 
-        html += '<div class="ayah-card">';
+        html += `<div class="ayah-card" id="ayah-${ayahNum}">`;
         html += `<div class="ayah-number">${ayahNum}</div>`;
         html += `<div class="ayah-arabic">${escapeHTML(arabicText)}</div>`;
-        html += `<div class="ayah-translation">${escapeHTML(transText)}</div>`;
+        if (showTransliteration && translitText) {
+          html += `<div class="ayah-transliteration">${escapeHTML(translitText)}</div>`;
+        }
+        if (showTranslation) {
+          html += `<div class="ayah-translation">${escapeHTML(transText)}</div>`;
+        }
         html += '<div class="ayah-actions">';
         // Play button
         html += `<button class="ayah-action-btn" onclick="event.stopPropagation();AudioPlayer.playAyah(${surahId},${ayahNum},'${escapeHTML(englishName).replace(/'/g, "\\'")}')" aria-label="Play verse ${ayahNum}" title="Play">&#9654;</button>`;
@@ -210,6 +235,16 @@ const UI = (() => {
       html += '</div>';
 
       mainContent.innerHTML = html;
+
+      // Reset highlight
+      currentHighlightedAyah = null;
+
+      // Restore any currently playing ayah highlight
+      const state = AudioPlayer.getState();
+      if (state.surahId === surahId && state.isPlaying) {
+        highlightRecitingAyah(state.ayahNumber);
+      }
+
       window.scrollTo({ top: 0, behavior: 'smooth' });
 
     } catch (e) {
@@ -217,6 +252,59 @@ const UI = (() => {
       mainContent.innerHTML = renderErrorState('Failed to load this Surah. Check your connection.');
     } finally {
       hideLoading();
+    }
+  }
+
+  // --- Scroll to a specific ayah ---
+
+  function scrollToAyah(ayahNum) {
+    if (!ayahNum) {
+      const input = document.getElementById('goto-ayah-input');
+      if (!input) return;
+      ayahNum = parseInt(input.value, 10);
+    }
+    if (isNaN(ayahNum) || ayahNum < 1) return;
+
+    const el = document.getElementById(`ayah-${ayahNum}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // Brief highlight pulse
+      el.style.transition = 'none';
+      el.classList.add('reciting');
+      setTimeout(() => {
+        el.classList.remove('reciting');
+        el.style.transition = '';
+      }, 2000);
+
+      // Update input
+      const input = document.getElementById('goto-ayah-input');
+      if (input) input.value = ayahNum;
+    }
+  }
+
+  // --- Highlight the currently reciting ayah ---
+
+  function highlightRecitingAyah(ayahNumber) {
+    // Remove previous highlight
+    if (currentHighlightedAyah) {
+      const prevEl = document.getElementById(`ayah-${currentHighlightedAyah}`);
+      if (prevEl) prevEl.classList.remove('reciting');
+    }
+
+    // Add new highlight
+    const el = document.getElementById(`ayah-${ayahNumber}`);
+    if (el) {
+      el.classList.add('reciting');
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      currentHighlightedAyah = ayahNumber;
+    }
+  }
+
+  function clearRecitingHighlight() {
+    if (currentHighlightedAyah) {
+      const el = document.getElementById(`ayah-${currentHighlightedAyah}`);
+      if (el) el.classList.remove('reciting');
+      currentHighlightedAyah = null;
     }
   }
 
@@ -428,12 +516,20 @@ const UI = (() => {
     const currentFontSize = AppState.get('fontSize') || 'medium';
     const currentTranslation = AppState.get('translationEdition') || 'en.asad';
     const currentReciter = AppState.get('reciter') || 'ar.abdurrahmaansudais';
+    const currentArabicFontSize = AppState.get('arabicFontSize') || 'medium';
+    const currentArabicFontColor = AppState.get('arabicFontColor') || '#1a1a1a';
+    const currentTranslationFontColor = AppState.get('translationFontColor') || '#5a5a5a';
+    const currentTranslationOn = AppState.get('translationOn') !== false;
+    const currentTranslationAudioOn = AppState.get('translationAudioOn') === true;
+    const currentTransliterationOn = AppState.get('transliterationOn') === true;
+    const currentTransliterationFontSize = AppState.get('transliterationFontSize') || 'medium';
+    const currentTransliterationFontColor = AppState.get('transliterationFontColor') || '#8a8a8a';
 
     let html = renderPageHeader(t('settings'));
 
-    // Font size
+    // --- General: Font size ---
     html += '<div class="settings-section">';
-    html += `<h2>${t('fontSize')}</h2>`;
+    html += `<h2>${t('fontSize')} (UI)</h2>`;
     html += '<div class="settings-row">';
     html += `<span class="settings-label">${t('fontSize')}</span>`;
     html += `<select class="settings-select" onchange="UI.updateSetting('fontSize', this.value)">`;
@@ -443,7 +539,7 @@ const UI = (() => {
     html += `<option value="xlarge" ${currentFontSize === 'xlarge' ? 'selected' : ''}>Extra Large</option>`;
     html += '</select></div></div>';
 
-    // Theme
+    // --- Theme ---
     html += '<div class="settings-section">';
     html += `<h2>${t('theme')}</h2>`;
     html += '<div class="settings-row">';
@@ -454,7 +550,7 @@ const UI = (() => {
     html += `<option value="dark" ${currentTheme === 'dark' ? 'selected' : ''}>${t('themeDark')}</option>`;
     html += '</select></div></div>';
 
-    // Translation
+    // --- Translation ---
     html += '<div class="settings-section">';
     html += `<h2>${t('translation')}</h2>`;
     html += '<div class="settings-row">';
@@ -464,9 +560,68 @@ const UI = (() => {
     html += `<option value="en.sahih" ${currentTranslation === 'en.sahih' ? 'selected' : ''}>Sahih International</option>`;
     html += `<option value="en.yusufali" ${currentTranslation === 'en.yusufali' ? 'selected' : ''}>Yusuf Ali</option>`;
     html += `<option value="en.pickthall" ${currentTranslation === 'en.pickthall' ? 'selected' : ''}>Pickthall</option>`;
-    html += '</select></div></div>';
+    html += '</select></div>';
+    // Translation on/off
+    html += '<div class="settings-row">';
+    html += '<span class="settings-label">Show Translation</span>';
+    html += `<label class="toggle"><input type="checkbox" ${currentTranslationOn ? 'checked' : ''} onchange="UI.updateSetting('translationOn', this.checked)"><span class="toggle-slider"></span></label>`;
+    html += '</div>';
+    // Translation font color
+    html += '<div class="settings-row">';
+    html += '<span class="settings-label">Translation Font Color</span>';
+    html += `<input type="color" class="settings-color-input" value="${currentTranslationFontColor}" onchange="UI.updateSetting('translationFontColor', this.value)">`;
+    html += '</div>';
+    // Translation audio
+    html += '<div class="settings-row">';
+    html += '<span class="settings-label">Translation Audio<span class="settings-hint">Play translation audio after Arabic</span></span>';
+    html += `<label class="toggle"><input type="checkbox" ${currentTranslationAudioOn ? 'checked' : ''} onchange="UI.updateSetting('translationAudioOn', this.checked)"><span class="toggle-slider"></span></label>`;
+    html += '</div>';
+    html += '</div>';
 
-    // Reciter
+    // --- Arabic ---
+    html += '<div class="settings-section">';
+    html += '<h2>Arabic Text</h2>';
+    // Arabic font size
+    html += '<div class="settings-row">';
+    html += '<span class="settings-label">Arabic Font Size</span>';
+    html += `<select class="settings-select" onchange="UI.updateSetting('arabicFontSize', this.value)">`;
+    html += `<option value="small" ${currentArabicFontSize === 'small' ? 'selected' : ''}>Small</option>`;
+    html += `<option value="medium" ${currentArabicFontSize === 'medium' ? 'selected' : ''}>Medium</option>`;
+    html += `<option value="large" ${currentArabicFontSize === 'large' ? 'selected' : ''}>Large</option>`;
+    html += `<option value="xlarge" ${currentArabicFontSize === 'xlarge' ? 'selected' : ''}>Extra Large</option>`;
+    html += '</select></div>';
+    // Arabic font color
+    html += '<div class="settings-row">';
+    html += '<span class="settings-label">Arabic Font Color</span>';
+    html += `<input type="color" class="settings-color-input" value="${currentArabicFontColor}" onchange="UI.updateSetting('arabicFontColor', this.value)">`;
+    html += '</div>';
+    html += '</div>';
+
+    // --- Transliteration ---
+    html += '<div class="settings-section">';
+    html += '<h2>Transliteration</h2>';
+    // Transliteration on/off
+    html += '<div class="settings-row">';
+    html += '<span class="settings-label">Show Transliteration<span class="settings-hint">Latin script pronunciation</span></span>';
+    html += `<label class="toggle"><input type="checkbox" ${currentTransliterationOn ? 'checked' : ''} onchange="UI.updateSetting('transliterationOn', this.checked)"><span class="toggle-slider"></span></label>`;
+    html += '</div>';
+    // Transliteration font size
+    html += '<div class="settings-row">';
+    html += '<span class="settings-label">Transliteration Font Size</span>';
+    html += `<select class="settings-select" onchange="UI.updateSetting('transliterationFontSize', this.value)">`;
+    html += `<option value="small" ${currentTransliterationFontSize === 'small' ? 'selected' : ''}>Small</option>`;
+    html += `<option value="medium" ${currentTransliterationFontSize === 'medium' ? 'selected' : ''}>Medium</option>`;
+    html += `<option value="large" ${currentTransliterationFontSize === 'large' ? 'selected' : ''}>Large</option>`;
+    html += `<option value="xlarge" ${currentTransliterationFontSize === 'xlarge' ? 'selected' : ''}>Extra Large</option>`;
+    html += '</select></div>';
+    // Transliteration font color
+    html += '<div class="settings-row">';
+    html += '<span class="settings-label">Transliteration Font Color</span>';
+    html += `<input type="color" class="settings-color-input" value="${currentTransliterationFontColor}" onchange="UI.updateSetting('transliterationFontColor', this.value)">`;
+    html += '</div>';
+    html += '</div>';
+
+    // --- Reciter ---
     html += '<div class="settings-section">';
     html += `<h2>${t('reciter')}</h2>`;
     html += '<div class="settings-row">';
@@ -477,7 +632,7 @@ const UI = (() => {
     html += `<option value="ar.minshawi" ${currentReciter === 'ar.minshawi' ? 'selected' : ''}>Mohamed Siddiq al-Minshawi</option>`;
     html += `<option value="ar.husary" ${currentReciter === 'ar.husary' ? 'selected' : ''}>Mahmoud Khalil al-Husary</option>`;
     html += `<option value="ar.ahmedajamy" ${currentReciter === 'ar.ahmedajamy' ? 'selected' : ''}>Ahmed al-Ajamy</option>`;
-    html += `<option value="ar.misharyrashidalafasy" ${currentReciter === 'ar.misharyrashidalafasy' ? 'selected' : ''}>Mishary bin Rashid al-Afasy</option>`;
+    html += `<option value="ar.alafasy" ${currentReciter === 'ar.alafasy' ? 'selected' : ''}>Mishary Rashid al-Afasy</option>`;
     html += '</select></div></div>';
 
     // Cache
@@ -512,15 +667,60 @@ const UI = (() => {
 
     if (key === 'theme') {
       applyTheme(value);
+      return;
     }
 
     if (key === 'fontSize') {
       applyFontSize(value);
+      return;
+    }
+
+    if (key === 'arabicFontSize') {
+      applyArabicFontSize(value);
+      return;
+    }
+
+    if (key === 'arabicFontColor') {
+      document.documentElement.style.setProperty('--color-arabic', value);
+      return;
+    }
+
+    if (key === 'translationFontColor') {
+      document.documentElement.style.setProperty('--color-translation', value);
+      return;
+    }
+
+    if (key === 'transliterationFontColor') {
+      document.documentElement.style.setProperty('--color-transliteration', value);
+      return;
+    }
+
+    if (key === 'transliterationFontSize') {
+      applyTransliterationFontSize(value);
+      return;
     }
 
     if (key === 'translationEdition') {
-      // Will take effect on next surah load
       showToast('Translation updated. Reload a surah to see changes.');
+      return;
+    }
+
+    // For on/off toggles — reload current surah to apply
+    if (key === 'translationOn' || key === 'transliterationOn') {
+      const currentSurah = AppState.get('currentSurah');
+      if (currentSurah) {
+        renderAyahView(currentSurah);
+      }
+      return;
+    }
+
+    if (key === 'reciter') {
+      return;
+    }
+
+    if (key === 'translationAudioOn') {
+      showToast('Translation audio ' + (value ? 'enabled' : 'disabled'));
+      return;
     }
   }
 
@@ -539,15 +739,54 @@ const UI = (() => {
   function applyFontSize(size) {
     const html = document.documentElement;
     const sizes = {
-      small: { arabic: '1.25rem', arabicLg: '1.75rem', base: '0.875rem' },
-      medium: { arabic: '1.75rem', arabicLg: '2.25rem', base: '1rem' },
-      large: { arabic: '2.25rem', arabicLg: '3rem', base: '1.125rem' },
-      xlarge: { arabic: '3rem', arabicLg: '3.75rem', base: '1.25rem' },
+      small: { base: '0.875rem' },
+      medium: { base: '1rem' },
+      large: { base: '1.125rem' },
+      xlarge: { base: '1.25rem' },
     };
     const s = sizes[size] || sizes.medium;
-    html.style.setProperty('--fs-arabic', s.arabic);
-    html.style.setProperty('--fs-arabic-lg', s.arabicLg);
     html.style.setProperty('--fs-base', s.base);
+  }
+
+  function applyArabicFontSize(size) {
+    const html = document.documentElement;
+    const sizes = {
+      small: '1.25rem',
+      medium: '1.75rem',
+      large: '2.25rem',
+      xlarge: '3rem',
+    };
+    html.style.setProperty('--fs-arabic-custom', sizes[size] || sizes.medium);
+    html.style.setProperty('--fs-arabic', sizes[size] || sizes.medium);
+    html.style.setProperty('--fs-arabic-lg', sizes.xlarge);
+  }
+
+  function applyTransliterationFontSize(size) {
+    const html = document.documentElement;
+    const sizes = {
+      small: '0.75rem',
+      medium: '0.938rem',
+      large: '1.125rem',
+      xlarge: '1.375rem',
+    };
+    html.style.setProperty('--fs-transliteration', sizes[size] || sizes.medium);
+  }
+
+  /** Apply all appearance settings at once (called on init) */
+  function applyAppearanceSettings() {
+    applyFontSize(AppState.get('fontSize'));
+    applyArabicFontSize(AppState.get('arabicFontSize'));
+    applyTransliterationFontSize(AppState.get('transliterationFontSize'));
+
+    document.documentElement.style.setProperty(
+      '--color-arabic', AppState.get('arabicFontColor') || '#1a1a1a'
+    );
+    document.documentElement.style.setProperty(
+      '--color-translation', AppState.get('translationFontColor') || '#5a5a5a'
+    );
+    document.documentElement.style.setProperty(
+      '--color-transliteration', AppState.get('transliterationFontColor') || '#8a8a8a'
+    );
   }
 
   // === ERROR STATE ===
@@ -638,6 +877,10 @@ const UI = (() => {
     clearCache,
     applyTheme,
     applyFontSize,
+    applyAppearanceSettings,
+    scrollToAyah,
+    highlightRecitingAyah,
+    clearRecitingHighlight,
     navigateTo,
     navigateToSurah,
     restoreScroll,

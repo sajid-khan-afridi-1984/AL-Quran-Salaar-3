@@ -210,21 +210,65 @@ const QuranAPI = (() => {
   }
 
   /**
-   * Get both Arabic and translation for a surah in parallel.
+   * Get a single surah with English transliteration.
+   * Endpoint: /v1/surah/:id/en.transliteration
+   * @param {number} surahId
+   * @param {string} edition - e.g. 'en.transliteration'
+   */
+  async function getSurahTransliteration(surahId, edition = 'en.transliteration') {
+    const cacheKey = `${surahId}:${edition}`;
+    const url = `${API_BASE}/surah/${surahId}/${edition}`;
+
+    const cached = await getFromCache('ayahs', cacheKey);
+    if (cached && cached.data) {
+      return cached.data;
+    }
+
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (data && data.code === 200) {
+        await putInCache('ayahs', { key: cacheKey, data, timestamp: Date.now() });
+      }
+      return data;
+    } catch (e) {
+      if (cached && cached.data) return cached.data;
+      throw e;
+    }
+  }
+
+  /**
+   * Get Arabic, translation, and transliteration for a surah in parallel.
    * @param {number} surahId
    * @param {string} arabicEdition
    * @param {string} translationEdition
+   * @param {string} transliterationEdition
    */
   async function getSurahWithTranslation(
     surahId,
     arabicEdition = 'ar.uthmani',
-    translationEdition = 'en.asad'
+    translationEdition = 'en.asad',
+    transliterationEdition = 'en.transliteration'
   ) {
-    const [arabic, translation] = await Promise.all([
+    const promises = [
       getSurahArabic(surahId, arabicEdition),
       getSurahTranslation(surahId, translationEdition)
+    ];
+
+    // Transliteration is optional — don't block on failure
+    const transliterationPromise = getSurahTransliteration(surahId, transliterationEdition)
+      .catch((e) => {
+        console.warn('[API] Transliteration fetch failed:', e.message);
+        return null;
+      });
+
+    const [arabic, translation, transliteration] = await Promise.all([
+      ...promises,
+      transliterationPromise
     ]);
-    return { arabic, translation };
+
+    return { arabic, translation, transliteration };
   }
 
   /**
@@ -296,6 +340,7 @@ const QuranAPI = (() => {
     getAllSurahs,
     getSurahArabic,
     getSurahTranslation,
+    getSurahTransliteration,
     getSurahWithTranslation,
     getAudio,
     getEditions,
